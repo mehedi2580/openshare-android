@@ -111,7 +111,7 @@ class BleAdvertiser(
             .setLegacyMode(false)
             .setConnectable(true)
             .setInterval(AdvertisingSetParameters.INTERVAL_MEDIUM)
-            .setTxPowerLevel(AdvertisingSetParameters.ADVERTISE_TX_POWER_MEDIUM)
+            .setTxPowerLevel(AdvertisingSetParameters.TX_POWER_MEDIUM)
             .build()
         val data = AdvertiseData.Builder()
             .setIncludeDeviceName(false)
@@ -135,7 +135,7 @@ class BleAdvertiser(
                         }
                         return
                     }
-                    if (status == AdvertiseCallback.ADVERTISE_SUCCESS) {
+                    if (status == AdvertisingSetCallback.ADVERTISE_SUCCESS) {
                         extendedRunning = true
                         onStatus("extended", null)
                         // Legacy header alongside, for pre-BLE5 senders.

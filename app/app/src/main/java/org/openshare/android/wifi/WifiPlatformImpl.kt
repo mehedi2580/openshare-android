@@ -5,7 +5,6 @@ import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
 import android.net.NetworkRequest
-import android.net.wifi.SoftApConfiguration
 import android.net.wifi.WifiManager
 import android.net.wifi.WifiNetworkSpecifier
 import android.os.Build
@@ -278,12 +277,9 @@ class WifiPlatformImpl(context: Context) {
             val config = reservation.softApConfiguration
             ssid = config.ssid
             passphrase = config.passphrase
-            val band = config.band
-            frequencyMhz = when {
-                band and SoftApConfiguration.BAND_5GHZ != 0 -> 5180
-                band and SoftApConfiguration.BAND_2GHZ != 0 -> 2412
-                else -> 2412
-            }
+            // SoftApConfiguration exposes no band/frequency in the public
+            // API; report 2.4 GHz nominal (senders join by SSID anyway).
+            frequencyMhz = 2412
         } else {
             // API 29: deprecated WifiConfiguration.
             val config = reservation.wifiConfiguration
@@ -300,7 +296,7 @@ class WifiPlatformImpl(context: Context) {
 
     /**
      * Our IPv4 address on the hotspot interface, which is the gateway the
-     * peer should connect to. Prefers ap*/swlan* interfaces over wlan*
+     * peer should connect to. Prefers ap/swlan interfaces over wlan
      * (which may be the Wi-Fi client interface instead).
      */
     private fun findGatewayIp(): String {
