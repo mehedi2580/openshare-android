@@ -23,10 +23,15 @@ pub use gatt::*;
 mod l2cap;
 #[cfg(all(feature = "experimental", target_os = "linux"))]
 pub use l2cap::*;
-#[cfg(all(feature = "experimental", target_os = "linux"))]
+pub mod ble_proto;
+pub use ble_proto::{
+    build_advertisement_header, endpoint_id_from_service_data, header_without_extended_bit,
+    receiver_service_data, run_weave_session, serve_l2cap_stream,
+};
 mod migratable;
-#[cfg(all(feature = "experimental", target_os = "linux"))]
 pub use migratable::*;
+pub mod wifi_platform;
+pub use wifi_platform::{HostedNetwork, WifiPlatform, set_wifi_platform, wifi_platform};
 #[cfg(all(feature = "experimental", target_os = "linux"))]
 mod ble_client;
 #[cfg(all(feature = "experimental", target_os = "linux"))]

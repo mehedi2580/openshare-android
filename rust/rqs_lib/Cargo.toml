@@ -13,6 +13,9 @@ path = "src/bin.rs"
 libc = "0.2"
 bluer = { version = "0.17", features = ["bluetoothd", "l2cap", "rfcomm"], optional = true }
 
+[target.'cfg(target_os = "android")'.dependencies]
+jni = "0.21"
+
 [target.'cfg(all(target_arch = "aarch64", target_os = "linux"))'.dependencies]
 dbus = { version = "0.9", features = ["vendored"] }
 

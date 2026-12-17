@@ -12,9 +12,12 @@ use tokio::net::TcpStream;
 pub enum MigratableStream {
     /// BLE weave data socket (one half of an in-memory duplex).
     Ble(DuplexStream),
-    /// BLE L2CAP connection-oriented channel.
+    /// BLE L2CAP connection-oriented channel (Linux/BlueZ only; on Android
+    /// Kotlin pumps the socket through a `Ble` duplex instead).
+    #[cfg(all(feature = "experimental", target_os = "linux"))]
     L2cap(bluer::l2cap::Stream),
     /// Classic Bluetooth RFCOMM channel (Samsung/Android receivers without L2CAP PSM).
+    #[cfg(all(feature = "experimental", target_os = "linux"))]
     Rfcomm(bluer::rfcomm::Stream),
     /// Wi-Fi-LAN TCP socket (after a bandwidth upgrade).
     Tcp(TcpStream),
@@ -45,7 +48,9 @@ impl AsyncRead for MigratableStream {
     ) -> Poll<std::io::Result<()>> {
         match self.get_mut() {
             MigratableStream::Ble(s) => Pin::new(s).poll_read(cx, buf),
+            #[cfg(all(feature = "experimental", target_os = "linux"))]
             MigratableStream::L2cap(s) => Pin::new(s).poll_read(cx, buf),
+            #[cfg(all(feature = "experimental", target_os = "linux"))]
             MigratableStream::Rfcomm(s) => Pin::new(s).poll_read(cx, buf),
             MigratableStream::Tcp(s) => Pin::new(s).poll_read(cx, buf),
         }
@@ -60,7 +65,9 @@ impl AsyncWrite for MigratableStream {
     ) -> Poll<std::io::Result<usize>> {
         match self.get_mut() {
             MigratableStream::Ble(s) => Pin::new(s).poll_write(cx, buf),
+            #[cfg(all(feature = "experimental", target_os = "linux"))]
             MigratableStream::L2cap(s) => Pin::new(s).poll_write(cx, buf),
+            #[cfg(all(feature = "experimental", target_os = "linux"))]
             MigratableStream::Rfcomm(s) => Pin::new(s).poll_write(cx, buf),
             MigratableStream::Tcp(s) => Pin::new(s).poll_write(cx, buf),
         }
@@ -69,7 +76,9 @@ impl AsyncWrite for MigratableStream {
     fn poll_flush(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<std::io::Result<()>> {
         match self.get_mut() {
             MigratableStream::Ble(s) => Pin::new(s).poll_flush(cx),
+            #[cfg(all(feature = "experimental", target_os = "linux"))]
             MigratableStream::L2cap(s) => Pin::new(s).poll_flush(cx),
+            #[cfg(all(feature = "experimental", target_os = "linux"))]
             MigratableStream::Rfcomm(s) => Pin::new(s).poll_flush(cx),
             MigratableStream::Tcp(s) => Pin::new(s).poll_flush(cx),
         }
@@ -78,7 +87,9 @@ impl AsyncWrite for MigratableStream {
     fn poll_shutdown(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<std::io::Result<()>> {
         match self.get_mut() {
             MigratableStream::Ble(s) => Pin::new(s).poll_shutdown(cx),
+            #[cfg(all(feature = "experimental", target_os = "linux"))]
             MigratableStream::L2cap(s) => Pin::new(s).poll_shutdown(cx),
+            #[cfg(all(feature = "experimental", target_os = "linux"))]
             MigratableStream::Rfcomm(s) => Pin::new(s).poll_shutdown(cx),
             MigratableStream::Tcp(s) => Pin::new(s).poll_shutdown(cx),
         }

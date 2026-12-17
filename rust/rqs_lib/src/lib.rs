@@ -22,6 +22,8 @@ use crate::hdl::MDnsServer;
 use crate::listen::Listeners;
 use crate::manager::TcpServer;
 
+#[cfg(target_os = "android")]
+mod android_bridge;
 pub mod channel;
 pub mod errors;
 pub mod hdl;
@@ -70,6 +72,10 @@ pub struct RQS {
 
     pub port_number: Option<u32>,
 
+    /// The 4-byte Nearby endpoint id of the current run (set in `run()`),
+    /// shared by the mDNS record and the BLE advertisement.
+    endpoint_id: Option<[u8; 4]>,
+
     pub message_sender: broadcast::Sender<ChannelMessage>,
 }
 
@@ -117,6 +123,7 @@ impl RQS {
             visibility_receiver,
             ble_sender,
             port_number,
+            endpoint_id: None,
             message_sender,
         }
     }
@@ -141,6 +148,7 @@ impl RQS {
             .take(4)
             .map(u8::from)
             .collect();
+        self.endpoint_id = endpoint_id[..4].try_into().ok();
         let listeners = Listeners::bind(self.port_number.unwrap_or(0) as u16).await?;
         let binded_port = listeners.port();
 
@@ -370,6 +378,30 @@ impl RQS {
             .send_modify(|state| *state = nv);
     }
 
+    /// The current run's 4-byte endpoint id, once `run()` has started.
+    pub fn endpoint_id(&self) -> Option<[u8; 4]> {
+        self.endpoint_id
+    }
+
+    /// The bound TCP port, once `run()` has started.
+    pub fn tcp_port(&self) -> Option<u16> {
+        self.port_number.map(|p| p as u16)
+    }
+
+    /// The full 0xFEF3 receiver advertisement (BLE service data / GATT
+    /// slot 0) for the current run, with the current device name. `None`
+    /// before `run()`.
+    pub fn receiver_advert(&self, device_type: u8, l2cap_psm: Option<u16>) -> Option<Vec<u8>> {
+        let endpoint_id = self.endpoint_id?;
+        let device_name = DEVICE_NAME.read().unwrap().clone();
+        Some(crate::hdl::ble_proto::receiver_service_data(
+            endpoint_id,
+            device_type,
+            &device_name,
+            l2cap_psm,
+        ))
+    }
+
     pub async fn stop(&mut self) {
         self.stop_discovery();
 
@@ -388,6 +420,7 @@ impl RQS {
 
         self.ctoken = None;
         self.tracker = None;
+        self.endpoint_id = None;
     }
 
     // Setting None here will resume the default settings

@@ -1,27 +1,32 @@
-# Push instructions (repo not created yet)
+# Push instructions
 
-Creating the public GitHub repo `mehedi2580/openshare-android` needs the
-user's approval card. The 2026-12-17 attempt timed out unanswered, so the
-repo was NOT created and nothing was pushed.
+Repo: https://github.com/mehedi2580/openshare-android (created 2026-12-17,
+public, GPL-3.0). CI workflow `.github/workflows/android.yml` is live on
+GitHub (uploaded via web UI — the connector has no Workflows permission)
+and builds the debug APK (`openshare-debug-apk` artifact) on every push
+to main. First green run: 50103919768.
 
-Once approved, from the main agent:
+Push text files from the dev VM (excludes upstream/, toolchain, *.so,
+target/, .github/ — see .gitignore):
 
-1. Create repo:
-   `/opt/hatch/bin/github call-tool --name create_repository --account a0f4868d0ef049098c711a44efb22932 --arguments-json '{"name":"openshare-android","description":"Quick Share for Android phones without Google services (China ROM) - Rust protocol core + Kotlin BLE/Wi-Fi Direct. GPL-3.0.","private":false}'`
-   (If this returns 403 — it has before — user creates the empty public
-   repo manually at github.com/new named `openshare-android`.)
-2. Push text files (93 files; excludes upstream/, toolchain, *.so,
-   target/, build outputs — see .gitignore):
-   build a NUL-delimited paths file from the tree, then
-   `/opt/hatch/bin/github push-files --account a0f4868d0ef049098c711a44efb22932 --owner mehedi2580 --repo openshare-android --branch main --message "M0: spec, architecture, Android scaffold, Rust core fork compiling for aarch64" --source-dir ~/workspace/quickshare-android --paths-file <paths>`
-3. Expected URL: https://github.com/mehedi2580/openshare-android
-4. CI: `.github/workflows/android.yml` is ready locally (JDK 17, Android
-   SDK/NDK r27, protoc, Rust + cargo-ndk build of the core into jniLibs,
-   Gradle 8.7 `assembleDebug`, APK uploaded as the `openshare-debug-apk`
-   artifact). It CANNOT go through `push-files` — the GitHub connector
-   has no Workflows permission — so exclude `.github/` from the paths
-   file and add the workflow afterwards via the GitHub web UI
-   (Add file > Create new file > `.github/workflows/android.yml`, paste
-   contents) or a browser upload. Until that file lands on GitHub, no
-   CI APK will build; the dev VM cannot build the APK itself (sandbox
-   blocks Java TCP, so Gradle cannot reach Maven/Google repos).
+```sh
+cd ~/workspace/quickshare-android
+find . -type f -not -path './upstream/*' -not -path './.github/*' \
+  -not -path '*/target/*' -not -path '*/build/*' -not -path './app/.gradle/*' \
+  -not -name '*.so' -not -name '*.a' -not -name '*.apk' \
+  -not -name 'local.properties' -not -path '*/jniLibs/*' \
+  | sed 's|^\./||' | sort | tr '\n' '\0' > /tmp/openshare-paths0.bin
+/opt/hatch/bin/github push-files \
+  --account a0f4868d0ef049098c711a44efb22932 \
+  --owner mehedi2580 --repo openshare-android --branch main \
+  --message "<msg>" --source-dir ~/workspace/quickshare-android \
+  --paths-file /tmp/openshare-paths0.bin
+```
+
+Notes:
+- `push-files` cannot delete files; use the GitHub web UI or the MCP
+  `delete_file` tool for removals.
+- Workflow changes (`.github/**`) must go through the GitHub web UI.
+- The dev VM cannot run Gradle (sandbox blocks Java TCP); APK builds
+  happen only in CI. Rust checks locally:
+  `source env.sh && cargo check --manifest-path rust/rqs_lib/Cargo.toml --lib --no-default-features --target aarch64-linux-android`

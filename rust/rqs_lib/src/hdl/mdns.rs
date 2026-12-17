@@ -49,7 +49,13 @@ impl MDnsServer {
         visibility_sender: Arc<Mutex<watch::Sender<Visibility>>>,
         visibility_receiver: watch::Receiver<Visibility>,
     ) -> Result<Self, anyhow::Error> {
-        let service_info = Self::build_service(endpoint_id, service_port, DeviceType::Laptop)?;
+        // A phone advertises as a phone; the Linux desktop build keeps
+        // presenting as a laptop, as upstream does.
+        #[cfg(target_os = "android")]
+        let device_type = DeviceType::Phone;
+        #[cfg(not(target_os = "android"))]
+        let device_type = DeviceType::Laptop;
+        let service_info = Self::build_service(endpoint_id, service_port, device_type)?;
 
         let daemon = ServiceDaemon::new()?;
         // Advertise only the addresses the TCP listener is bound to; the

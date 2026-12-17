@@ -10,14 +10,18 @@ for Windows — no Google account needed.
 
 ## Status
 
-Early scaffold (M0). See [SPEC.md](SPEC.md) for the plan and
+M1 receive path implemented 2026-12-17, awaiting on-device test.
+See [SPEC.md](SPEC.md) for the plan and
 [ARCHITECTURE.md](ARCHITECTURE.md) for the design.
 
 - [x] Spec + architecture analysis
 - [x] Android app scaffold (Kotlin + Jetpack Compose, minSdk 29, arm64-v8a)
 - [x] M0: Rust protocol core compiles for aarch64-linux-android
-      (`librqs_lib.so`, 2026-12-17; BLE advertisement proof still pending)
-- [ ] M1: Receive a file from a normal Android phone
+      (`librqs_lib.so`, 2026-12-17)
+- [~] M1: Receive a file from a normal Android phone — implemented
+      (BLE advertise/GATT/L2CAP + mDNS + Wi-Fi bandwidth upgrade,
+      consent/PIN UI, save to Download/OpenShare); not yet verified
+      end-to-end on real phones
 - [ ] M2: Send a file to a normal Android phone
 - [ ] M3: Polish (share-sheet target, history, foreground service)
 - [ ] M4: Release APK / F-Droid

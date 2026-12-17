@@ -91,6 +91,37 @@ Samsung, Pixel, or Quick Share for Windows — no Google account needed.
      real device.
 2. **M1 — Receive:** accept a file from a normal Android phone over
    Wi-Fi LAN, then over Wi-Fi Direct (no shared network).
+   - 2026-12-17: IMPLEMENTED, awaiting on-device test (no second phone in
+     the dev environment — end-to-end transfer is NOT yet verified).
+     - Rust: pure BLE protocol extracted to `hdl/ble_proto.rs` (advert
+       encode/header, weave session, L2CAP dialects); `MigratableStream`
+       and inbound bandwidth-upgrade (BWU) ungated from Linux; Wi-Fi
+       join/host behind a `WifiPlatform` trait (`hdl/wifi_platform.rs`);
+       hand-written JNI bridge (`src/android_bridge.rs`, jni 0.21) —
+       UniFFI was dropped for M1 to avoid codegen in CI; contract in
+       `app/.../bridge/NativeBridge.kt`.
+     - Kotlin: dual BLE advertising (extended full advert + legacy
+       header, fallbacks), GATT server (slot-0 + weave), L2CAP CoC
+       listener, Wi-Fi join via `WifiNetworkSpecifier` (system dialog),
+       host via local-only hotspot, mDNS via Rust `mdns-sd` +
+       MulticastLock, consent dialog with PIN, progress, publish to
+       `Download/OpenShare` via MediaStore, history.
+     - Paths, in order the sender may pick: mDNS+TCP on shared Wi-Fi;
+       BLE (GATT weave or L2CAP) then BWU to Wi-Fi LAN; BLE then role
+       switch (sender hosts hotspot, we join) or our local-only hotspot.
+       Small payloads may stay on BLE.
+     - Known gaps: send side (M2) still stub; outbound Wi-Fi upgrade
+       still Linux-gated in Rust; Samsung RFCOMM path not implemented;
+       `releaseWifi` is undifferentiated (single transfer at a time);
+       MTU changes after CCCD enable are not re-reported to Rust.
+     - Test (user, POCO F4 + second Android phone): install CI APK,
+       grant permissions, Receive tab -> turn "Visible" ON (status should
+       show advertising mode), on the other phone share a file via Quick
+       Share — this phone should appear by its device name; select it,
+       PIN dialog appears here, Accept, file lands in Download/OpenShare.
+       Try first with both phones on the same Wi-Fi, then with Wi-Fi off
+       on both (BLE + hotspot path; a system "connect to network" dialog
+       may appear here — approve it).
 3. **M2 — Send:** discover + send to a normal Android phone.
 4. **M3 — Polish:** share-sheet target, history, device name,
    foreground service, brand-specific battery guides.

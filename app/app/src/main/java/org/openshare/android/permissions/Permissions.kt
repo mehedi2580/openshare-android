@@ -5,30 +5,43 @@ import android.content.pm.PackageManager
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.layout.*
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
-import androidx.compose.ui.Modifier
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.material3.Button
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 
-/** Runtime permissions needed for BLE + Wi-Fi Direct + notifications, per API level. */
-fun requiredPermissions(): Array<String> = buildList {
-    if (Build.VERSION.SDK_INT >= 31) {
-        add(Manifest.permission.BLUETOOTH_SCAN)
-        add(Manifest.permission.BLUETOOTH_CONNECT)
-        add(Manifest.permission.BLUETOOTH_ADVERTISE)
-    } else {
-        add(Manifest.permission.ACCESS_FINE_LOCATION)
-    }
-    if (Build.VERSION.SDK_INT >= 33) {
-        add(Manifest.permission.NEARBY_WIFI_DEVICES)
-        add(Manifest.permission.POST_NOTIFICATIONS)
-    } else if (Build.VERSION.SDK_INT >= 31) {
-        add(Manifest.permission.ACCESS_FINE_LOCATION)
-    }
-}.toTypedArray()
+/**
+ * Runtime permissions needed for BLE + Wi-Fi + notifications, per API level:
+ * - API 33+: Bluetooth trio + NEARBY_WIFI_DEVICES + POST_NOTIFICATIONS
+ * - API 31-32: Bluetooth trio + ACCESS_FINE_LOCATION (Wi-Fi Direct/hotspot)
+ * - API 29-30: ACCESS_FINE_LOCATION (BLE scan/advertise + Wi-Fi)
+ */
+fun requiredPermissions(): Array<String> = when {
+    Build.VERSION.SDK_INT >= 33 -> arrayOf(
+        Manifest.permission.BLUETOOTH_SCAN,
+        Manifest.permission.BLUETOOTH_CONNECT,
+        Manifest.permission.BLUETOOTH_ADVERTISE,
+        Manifest.permission.NEARBY_WIFI_DEVICES,
+        Manifest.permission.POST_NOTIFICATIONS
+    )
+    Build.VERSION.SDK_INT >= 31 -> arrayOf(
+        Manifest.permission.BLUETOOTH_SCAN,
+        Manifest.permission.BLUETOOTH_CONNECT,
+        Manifest.permission.BLUETOOTH_ADVERTISE,
+        Manifest.permission.ACCESS_FINE_LOCATION
+    )
+    else -> arrayOf(
+        Manifest.permission.ACCESS_FINE_LOCATION
+    )
+}
 
 /** Shows [content] once permissions are granted; otherwise an explanation + request button. */
 @Composable
@@ -50,7 +63,7 @@ fun rememberPermissionGate(content: @Composable () -> Unit) {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(
                 "OpenShare needs Bluetooth and nearby-Wi-Fi permissions to " +
-                "find nearby devices and transfer files. No account, no cloud."
+                    "find nearby devices and transfer files. No account, no cloud."
             )
             Button(onClick = { launcher.launch(perms) }) { Text("Grant permissions") }
         }

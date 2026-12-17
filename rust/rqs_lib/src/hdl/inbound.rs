@@ -119,7 +119,6 @@ pub fn peek_client_introduction(buf: &[u8]) -> Option<String> {
 }
 
 /// Read one length-prefixed `[4-byte len][frame]` message from a stream (plaintext).
-#[cfg(all(feature = "experimental", target_os = "linux"))]
 pub(crate) async fn read_frame_from<R: AsyncRead + Unpin>(
     stream: &mut R,
 ) -> Result<Vec<u8>, anyhow::Error> {
@@ -135,7 +134,6 @@ pub(crate) async fn read_frame_from<R: AsyncRead + Unpin>(
 }
 
 /// Write a length-prefixed `[4-byte len][frame]` message to a stream (plaintext).
-#[cfg(all(feature = "experimental", target_os = "linux"))]
 async fn send_frame_on<W: AsyncWrite + Unpin>(
     stream: &mut W,
     data: &[u8],
@@ -196,7 +194,6 @@ async fn read_frame_resumable<S: AsyncRead + Unpin>(
     }
 }
 
-#[derive(Debug)]
 pub struct InboundRequest<S = TcpStream> {
     socket: S,
     /// The frame currently being read off `socket` (see `read_frame`).
@@ -239,12 +236,18 @@ pub struct InboundRequest<S = TcpStream> {
     last_progress_emit: Option<tokio::time::Instant>,
     /// Keeps a hotspot we host for the upgrade alive for the length of the
     /// transfer; torn down (and Wi-Fi restored) on drop.
-    #[cfg(all(feature = "experimental", target_os = "linux"))]
-    hotspot_guard: Option<crate::hdl::HotspotGuard>,
+    hotspot_guard: Option<Box<dyn std::any::Any + Send + Sync>>,
     /// Keeps our membership of a phone-hosted Wi-Fi Direct / hotspot alive for
     /// the length of the transfer; leaves it (and restores Wi-Fi) on drop.
-    #[cfg(all(feature = "experimental", target_os = "linux"))]
-    join_guard: Option<crate::hdl::JoinGuard>,
+    join_guard: Option<Box<dyn std::any::Any + Send + Sync>>,
+}
+
+impl<S> std::fmt::Debug for InboundRequest<S> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("InboundRequest")
+            .field("state", &self.state)
+            .finish_non_exhaustive()
+    }
 }
 
 impl<S: AsyncRead + AsyncWrite + Unpin> InboundRequest<S> {
@@ -275,9 +278,7 @@ impl<S: AsyncRead + AsyncWrite + Unpin> InboundRequest<S> {
             local_endpoint_id: None,
             plaintext_channel: false,
             last_progress_emit: None,
-            #[cfg(all(feature = "experimental", target_os = "linux"))]
             hotspot_guard: None,
-            #[cfg(all(feature = "experimental", target_os = "linux"))]
             join_guard: None,
         }
     }
@@ -1978,7 +1979,6 @@ impl<S: AsyncRead + AsyncWrite + Unpin> InboundRequest<S> {
     }
 }
 
-#[cfg(all(feature = "experimental", target_os = "linux"))]
 impl InboundRequest<crate::hdl::MigratableStream> {
     /// Fully drain the prior (BLE) channel after the peer has connected on the
     /// new one. The peer keeps streaming payload over BLE until it sends
@@ -2378,7 +2378,7 @@ impl InboundRequest<crate::hdl::MigratableStream> {
         info!(
             "BWU: phone hosts {medium:?} '{ssid}' (gateway {gateway}:{port}, freq {freq} MHz, unencrypted={offer_disables_enc}); joining"
         );
-        let guard = match crate::hdl::join_wifi(&ssid, &password).await {
+        let guard = match join_wifi_platform(&ssid, &password).await {
             Ok(g) => g,
             Err(e) => {
                 warn!("BWU: couldn't join phone's '{ssid}' ({e}); falling back to local hotspot");
@@ -2459,7 +2459,7 @@ impl InboundRequest<crate::hdl::MigratableStream> {
             Err(e) => warn!("BWU: role switch error ({e}); falling back to local hotspot"),
         }
 
-        let guard = match crate::hdl::start_hotspot().await {
+        let hosted = match host_wifi_platform().await {
             Ok(g) => g,
             Err(e) => {
                 warn!("BWU: couldn't host a hotspot ({e}); staying on BLE");
@@ -2469,22 +2469,29 @@ impl InboundRequest<crate::hdl::MigratableStream> {
                 return Ok(());
             }
         };
+        // Linux keeps the fixed hotspot port (one firewall rule, added once);
+        // elsewhere bind an ephemeral port on all interfaces and advertise
+        // the actual port with the hosted network's gateway.
+        #[cfg(all(feature = "experimental", target_os = "linux"))]
         let listener =
-            tokio::net::TcpListener::bind((guard.gateway, crate::hdl::HOTSPOT_TCP_PORT)).await?;
+            tokio::net::TcpListener::bind((hosted.gateway, crate::hdl::HOTSPOT_TCP_PORT)).await?;
+        #[cfg(not(all(feature = "experimental", target_os = "linux")))]
+        let listener =
+            tokio::net::TcpListener::bind((std::net::Ipv4Addr::UNSPECIFIED, 0)).await?;
         let port = listener.local_addr()?.port();
         info!(
             "BWU: hosting hotspot '{}' (gateway {}:{port}) for the sender to join",
-            guard.ssid, guard.gateway
+            hosted.ssid, hosted.gateway
         );
 
         let info = UpgradePathInfo {
             medium: Some(UpMedium::WifiHotspot.into()),
             wifi_hotspot_credentials: Some(WifiHotspotCredentials {
-                ssid: Some(guard.ssid.clone()),
-                password: Some(guard.password.clone()),
+                ssid: Some(hosted.ssid.clone()),
+                password: Some(hosted.password.clone()),
                 port: Some(port as i32),
-                gateway: Some(guard.gateway.to_string()),
-                frequency: Some(guard.frequency),
+                gateway: Some(hosted.gateway.to_string()),
+                frequency: Some(hosted.frequency),
             }),
             supports_client_introduction_ack: Some(true),
             ..Default::default()
@@ -2559,7 +2566,7 @@ impl InboundRequest<crate::hdl::MigratableStream> {
         self.drain_prior_channel().await?;
         self.close_prior_channel().await;
 
-        self.hotspot_guard = Some(guard);
+        self.hotspot_guard = Some(hosted.guard);
         self.rx_buf.clear();
         self.socket = crate::hdl::MigratableStream::Tcp(tcp);
         info!("BWU: upgraded to our hosted hotspot; payload continues over TCP");
@@ -2568,6 +2575,46 @@ impl InboundRequest<crate::hdl::MigratableStream> {
         // receiver's traffic before resuming the payload.
         let _ = self.send_keepalive(false).await;
         Ok(())
+    }
+}
+
+/// Join a peer-hosted Wi-Fi network: NetworkManager on Linux, the
+/// registered [`crate::hdl::WifiPlatform`] (Android/Kotlin) elsewhere.
+async fn join_wifi_platform(
+    ssid: &str,
+    password: &str,
+) -> Result<Box<dyn std::any::Any + Send + Sync>, anyhow::Error> {
+    #[cfg(all(feature = "experimental", target_os = "linux"))]
+    {
+        Ok(Box::new(crate::hdl::join_wifi(ssid, password).await?))
+    }
+    #[cfg(not(all(feature = "experimental", target_os = "linux")))]
+    {
+        let platform = crate::hdl::wifi_platform()
+            .ok_or_else(|| anyhow!("no Wi-Fi platform registered to join '{ssid}'"))?;
+        platform.join(ssid, password).await
+    }
+}
+
+/// Host a Wi-Fi network for the sender: NetworkManager hotspot on Linux,
+/// the registered [`crate::hdl::WifiPlatform`] elsewhere.
+async fn host_wifi_platform() -> Result<crate::hdl::HostedNetwork, anyhow::Error> {
+    #[cfg(all(feature = "experimental", target_os = "linux"))]
+    {
+        let guard = crate::hdl::start_hotspot().await?;
+        Ok(crate::hdl::HostedNetwork {
+            ssid: guard.ssid.clone(),
+            password: guard.password.clone(),
+            gateway: guard.gateway,
+            frequency: guard.frequency,
+            guard: Box::new(guard),
+        })
+    }
+    #[cfg(not(all(feature = "experimental", target_os = "linux")))]
+    {
+        let platform = crate::hdl::wifi_platform()
+            .ok_or_else(|| anyhow!("no Wi-Fi platform registered to host a network"))?;
+        platform.host().await
     }
 }
 
