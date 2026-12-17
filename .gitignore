@@ -1,0 +1,14 @@
+upstream/
+toolchain/
+app/.gradle/
+app/build/
+app/app/build/
+app/local.properties
+*.apk
+*.aab
+target/
+
+*.so
+*.a
+rust/rqs_lib/target/
+app/app/src/main/jniLibs/
